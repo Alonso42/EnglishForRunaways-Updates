@@ -1,0 +1,37 @@
+name: Update veröffentlichen
+
+# Liegt eine neue APK im Ordner apk/, wird sie als Release "latest" veröffentlicht.
+# Nutzt nur das eingebaute GITHUB_TOKEN dieses Repos – kein Secret nötig.
+on:
+  push:
+    branches: [main]
+    paths: ["apk/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: veroeffentlichen
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prüfsumme kontrollieren
+        run: |
+          SOLL=$(python3 -c "import json;print(json.load(open('apk/version.json'))['sha256'])")
+          IST=$(sha256sum apk/EnglishForRunaways.apk | cut -d' ' -f1)
+          echo "soll $SOLL / ist $IST"; test "$SOLL" = "$IST"
+      - name: Release "latest" aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python3 -c "import json;print(json.load(open('apk/version.json'))['versionName'])")
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "English For Runaways" --notes "Update-Kanal"
+          # erst die APK, dann version.json – sonst könnte die App eine noch fehlende APK laden
+          gh release upload latest apk/EnglishForRunaways.apk --clobber
+          gh release upload latest apk/version.json --clobber
+          gh release edit latest --notes "Version $V"
